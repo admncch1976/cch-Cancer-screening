@@ -36,3 +36,13 @@ Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy (
 - Column 125 **Hospital** stores the hospital name for each screening.
 - Column 126 **Temp ID** holds TEMP-001, TEMP-002… for patients without an MRN (assigned on first save; kept on repeat visits).
 - Don't reorder the first 118 headings.
+
+## Install as an app (PWA)
+- Android / Chrome / Edge: open the site → tap **Install** on the banner (or browser menu → Install app).
+- iPhone / iPad (Safari): **Share ⎙ → Add to Home Screen**.
+- The app files are saved in the browser (service worker), so it opens instantly and the screen loads even with weak signal. Saving and viewing patient records still needs internet.
+- Doctor choice is remembered per device. (On iPhone the installed app has its own storage, so choose the doctor once again after installing.)
+
+## Making it faster
+1. Vercel → Settings → Functions → **Function Region** → pick **Mumbai (bom1)** → redeploy. (Biggest win for users in India.)
+2. Optional: in Apps Script add a time trigger for `keepWarm` every 5 minutes.

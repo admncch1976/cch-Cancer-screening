@@ -52,7 +52,8 @@
     ['viewLock', 'viewHome', 'viewForm', 'viewProfile'].forEach(v => $(v).classList.toggle('hidden', v !== view));
     $('homeBtn').classList.toggle('hidden', view !== 'viewForm');
     $('meBtn').classList.toggle('hidden', view === 'viewLock');
-    $('meName').textContent = me && me.name ? me.name : 'Select doctor';
+    $('meName').textContent = me && me.name ? shortDoc(me.name) : 'Select doctor'; $('meBtn').title = me && me.name ? me.name : 'Choose doctor';
+    $('splash').classList.add('hidden'); updateInstallUI();
     window.scrollTo(0, 0);
   }
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 2800); }
@@ -334,21 +335,46 @@
 
 
   // ---------- doctor profiles ----------
-  function renderDocs() {
-    $('docList').innerHTML = doctors.length ? doctors.map((d, i) => {
-      const sel = me && me.name.toLowerCase() === d.name.toLowerCase();
-      return '<div class="docitem' + (sel ? ' sel' : '') + '"><div class="av" style="background:' + avColor(d.name) + '">' + esc(d.name.replace(/^dr\.?\s*/i, '').charAt(0).toUpperCase() || '?') + '</div>' +
-        '<div class="mid"><span class="nm">' + esc(d.name) + (sel ? ' ✅' : '') + '</span><small>' + esc([d.dept, d.hospital].filter(Boolean).join(' · ') || 'No department / hospital set') + '</small>' + (d.desig ? '<small>🎓 ' + esc(d.desig) + '</small>' : '') + '</div>' +
-        '<div class="docbtns"><button class="btn primary sm" data-act="pickDoc" data-i="' + i + '">Select</button><button class="btn ghost sm" data-act="editDoc" data-i="' + i + '">✏️ Edit</button><button class="btn ghost sm" data-act="removeDoc" data-i="' + i + '">🗑</button></div></div>';
-    }).join('') : '<div class="empty">No doctor profiles yet — add the first one below 👇</div>';
+  let showDocForm = false;
+  try { doctors = JSON.parse(localStorage.getItem('cchDocs') || '[]'); } catch (e) { doctors = []; }
+
+  // "Dr. Jbi Thomas" -> "Dr Jbi"; very long first names -> initials ("Dr VI")
+  function shortDoc(name) {
+    name = String(name || '').trim().replace(/\s+/g, ' ');
+    if (!name) return 'Select doctor';
+    const m = /^(dr|doctor)\.?\s+/i.exec(name), title = m ? 'Dr ' : '';
+    const words = (m ? name.slice(m[0].length) : name).split(' ').filter(Boolean);
+    if (!words.length) return 'Dr';
+    const label = title + words[0];
+    if (label.length <= 11) return label;
+    return title + words.map(w => w[0].toUpperCase()).join('').slice(0, 3);
   }
-  async function loadDoctors() {
-    try { doctors = (await api({ action: 'doctors' })).doctors || []; } catch (e) { doctors = doctors || []; $('pfErr').textContent = e.message; }
+
+  function renderDocs() {
+    const q = ($('docSearch').value || '').trim().toLowerCase();
+    $('docSearchWrap').classList.toggle('hidden', doctors.length < 6);
+    $('docCurrent').innerHTML = me && me.name ? 'Current: <b>' + esc(me.name) + '</b> ✅' : '';
+    const list = doctors.map((d, i) => [d, i]).filter(x => !q || [x[0].name, x[0].dept].join(' ').toLowerCase().indexOf(q) >= 0);
+    $('docList').innerHTML = list.length ? list.map(x => {
+      const d = x[0], i = x[1], sel = me && me.name.toLowerCase() === d.name.toLowerCase();
+      return '<div class="docitem pick' + (sel ? ' sel' : '') + '" data-act="pickDoc" data-i="' + i + '"><div class="av" style="background:' + avColor(d.name) + '">' + esc(d.name.replace(/^dr\.?\s*/i, '').charAt(0).toUpperCase() || '?') + '</div>' +
+        '<div class="mid"><span class="nm">' + esc(d.name) + (sel ? ' ✅' : '') + '</span><small>' + esc([d.dept, d.hospital].filter(Boolean).join(' · ') || 'Tap to select') + '</small></div>' +
+        '<div class="docbtns"><button class="ibtn" data-act="editDoc" data-i="' + i + '" title="Edit" aria-label="Edit">✏️</button><button class="ibtn" data-act="removeDoc" data-i="' + i + '" title="Remove" aria-label="Remove">🗑</button></div></div>';
+    }).join('') : '<div class="empty">' + (doctors.length ? 'No match.' : 'No doctor profiles yet — add the first one below 👇') + '</div>';
+    const formOpen = showDocForm || !doctors.length;
+    $('docFormCard').classList.toggle('hidden', !formOpen);
+    $('addDocToggle').classList.toggle('hidden', formOpen);
+  }
+  async function loadDoctors(silent) {
+    try {
+      doctors = (await api({ action: 'doctors' })).doctors || [];
+      localStorage.setItem('cchDocs', JSON.stringify(doctors)); $('docErr').textContent = '';
+    } catch (e) { if (!silent) $('docErr').textContent = '❌ ' + e.message; }
     renderDocs();
   }
   function openProfile() {
     prevView = curView === 'viewProfile' ? prevView : curView;
-    clearDocForm(); show('viewProfile'); renderDocs(); loadDoctors();
+    showDocForm = false; $('docSearch').value = ''; clearDocForm(); show('viewProfile'); renderDocs(); loadDoctors();
   }
   function clearDocForm() {
     editKey = ''; ['pfName', 'pfDept', 'pfDesig'].forEach(i => $(i).value = ''); $('pfHosp').value = (me && me.hospital) || DEFAULT_HOSPITAL;
@@ -356,7 +382,7 @@
   }
   function useDoctor(d) {
     me = { name: d.name, dept: d.dept || '', hospital: d.hospital || '', desig: d.desig || '' };
-    localStorage.setItem('cchMe', JSON.stringify(me));
+    localStorage.setItem('cchMe', JSON.stringify(me));          // remembered on this device
     if (prevView === 'viewForm' && !meta.id) { rec.doctor = me.name; rec.dept = me.dept; rec.hospital = me.hospital || rec.hospital; dirty = true; }
     toast('👨‍⚕️ Screening as ' + me.name);
     const back = prevView === 'viewProfile' ? 'viewHome' : prevView;
@@ -365,9 +391,30 @@
   async function saveDoctorProfile() {
     const d = { name: $('pfName').value.trim(), dept: $('pfDept').value.trim(), hospital: $('pfHosp').value.trim(), desig: $('pfDesig').value.trim() };
     if (!d.name) { $('pfErr').textContent = 'Doctor name is required.'; return; }
-    try { await api({ action: 'saveDoctor', key: editKey, doctor: d }); await loadDoctors(); useDoctor(d); }
+    try { await api({ action: 'saveDoctor', key: editKey, doctor: d }); showDocForm = false; await loadDoctors(true); useDoctor(d); }
     catch (e) { $('pfErr').textContent = '❌ ' + e.message; toast('❌ Could not save doctor — see message below'); $('pfErr').scrollIntoView({ block: 'center' }); }
   }
+
+  // ---------- install (PWA) ----------
+  let deferredInstall = null;
+  const isStandalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function updateInstallUI() {
+    const dismissed = Date.now() - Number(localStorage.getItem('cchInstallDismiss') || 0) < 7 * 864e5;
+    const can = !isStandalone() && (deferredInstall || isIOS);
+    $('installBar').classList.toggle('hidden', !(can && !dismissed && curView === 'viewHome'));
+    $('installBtn').classList.toggle('hidden', !deferredInstall);
+    $('verInstall').classList.toggle('hidden', !deferredInstall);
+    $('installText').innerHTML = deferredInstall ? 'Open it like a normal app, full screen and faster.' : 'Tap <b>Share</b> ⎙ then <b>Add to Home Screen</b>.';
+  }
+  async function doInstall() {
+    if (!deferredInstall) return;
+    deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch (e) {}
+    deferredInstall = null; updateInstallUI();
+  }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; updateInstallUI(); });
+  window.addEventListener('appinstalled', () => { deferredInstall = null; updateInstallUI(); toast('✅ App installed'); });
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 
   // ---------- events ----------
   document.addEventListener('click', async e => {
@@ -393,19 +440,23 @@
     else if (act === 'profile') openProfile();
     else if (act === 'profileBack') show(prevView === 'viewProfile' ? 'viewHome' : prevView);
     else if (act === 'pickDoc') useDoctor(doctors[+a.dataset.i]);
-    else if (act === 'editDoc') { const d = doctors[+a.dataset.i]; editKey = d.name; $('pfName').value = d.name; $('pfDept').value = d.dept || ''; $('pfHosp').value = d.hospital || ''; $('pfDesig').value = d.desig || ''; $('docFormTitle').textContent = '✏️ Edit ' + d.name; $('pfName').focus(); }
-    else if (act === 'removeDoc') { const d = doctors[+a.dataset.i]; if (confirm('Remove ' + d.name + ' from the list? (Past screenings are not affected.)')) { try { await api({ action: 'saveDoctor', key: d.name, doctor: Object.assign({}, d, { active: false }) }); if (me && me.name === d.name) { me = null; localStorage.removeItem('cchMe'); } await loadDoctors(); } catch (err) { $('pfErr').textContent = err.message; } } }
+    else if (act === 'editDoc') { const d = doctors[+a.dataset.i]; showDocForm = true; clearDocForm(); editKey = d.name; $('pfName').value = d.name; $('pfDept').value = d.dept || ''; $('pfHosp').value = d.hospital || ''; $('pfDesig').value = d.desig || ''; $('docFormTitle').textContent = '✏️ Edit ' + d.name; renderDocs(); $('docFormCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    else if (act === 'removeDoc') { const d = doctors[+a.dataset.i]; if (confirm('Remove ' + d.name + ' from the list? (Past screenings are not affected.)')) { try { await api({ action: 'saveDoctor', key: d.name, doctor: Object.assign({}, d, { active: false }) }); if (me && me.name === d.name) { me = null; localStorage.removeItem('cchMe'); } await loadDoctors(true); } catch (err) { $('docErr').textContent = err.message; } } }
     else if (act === 'saveDoctor') saveDoctorProfile();
-    else if (act === 'clearDoctor') clearDocForm();
+    else if (act === 'cancelDoc') { showDocForm = false; clearDocForm(); renderDocs(); }
+    else if (act === 'showAddDoc') { showDocForm = true; clearDocForm(); renderDocs(); $('docFormCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => $('pfName').focus(), 300); }
+    else if (act === 'install') { e.preventDefault(); doInstall(); }
+    else if (act === 'dismissInstall') { localStorage.setItem('cchInstallDismiss', String(Date.now())); updateInstallUI(); }
     else if (act === 'unlock') {
       sessionStorage.setItem('cchCode', $('codeInput').value);
-      try { await api({ action: 'ping' }); $('lockErr').textContent = ''; show('viewHome'); loadList(); if (!me) openProfile(); }
+      try { await api({ action: 'ping' }); $('lockErr').textContent = ''; show('viewHome'); loadList(); loadDoctors(true); if (!me) openProfile(); }
       catch (err) { $('lockErr').textContent = 'Incorrect access code.'; show('viewLock'); }
     }
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'q' || e.target.id === 'fs') return renderList();
     if (e.target.id === 'pfind') return renderFind(e.target.value);
+    if (e.target.id === 'docSearch') return renderDocs();
     const k = e.target.dataset && e.target.dataset.k;
     if (k && !e.target.classList.contains('opt')) { rec[k] = e.target.value; dirty = true; if (k === 'patientName') { $('formTitle').textContent = e.target.value || 'New screening'; $('fhAv').textContent = (e.target.value.trim().charAt(0) || '?').toUpperCase(); } }
   });
@@ -414,8 +465,13 @@
   window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
   // ---------- start ----------
+  // Fire the list + doctor requests together (no separate "ping"), show a splash until the first answer.
   (async function init() {
-    try { await api({ action: 'ping' }); show('viewHome'); loadList(); if (!me) openProfile(); }
-    catch (e) { if (e.message !== 'Access code required') { show('viewHome'); banner($('banner'), 'err', esc(e.message)); } }
+    const first = api({ action: 'list' });
+    loadDoctors(true);
+    try { records = (await first).records || []; show('viewHome'); renderList(); }
+    catch (e) { if (e.message !== 'Access code required') { show('viewHome'); banner($('banner'), 'err', esc(e.message)); } return; }
+    if (!me) openProfile();
+    else if (/[?&]new=1/.test(location.search)) newRecord();
   })();
 })();

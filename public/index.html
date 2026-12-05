@@ -14,18 +14,19 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CCH Screening">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header>
   <div class="head">
     <img class="logo" src="icon-192.png" alt="CCH" width="40" height="40">
     <div class="brand">CHINCHPADA CHRISTIAN HOSPITAL<small>Cancer Screening &amp; Clinical Assessment</small></div>
-    <button class="btn glass hidden" id="meBtn" data-act="profile">👨‍⚕️ <span id="meName">Select doctor</span><span class="me-doc">Doc</span></button>
+    <button class="btn glass hidden" id="meBtn" data-act="profile">👨‍⚕️ <span id="meName">Select doctor</span></button>
     <button class="btn glass hidden" id="homeBtn" data-act="home">📋 <span>All screenings</span></button>
   </div>
 </header>
 
+<div id="splash" class="splash"><img src="icon-192.png" alt="" width="84" height="84"><div>Loading CCH Screening…</div></div>
 <main>
   <div id="banner" class="banner hidden"></div>
 
@@ -39,6 +40,12 @@
   </section>
 
   <section id="viewHome" class="hidden">
+    <div id="installBar" class="installbar hidden">
+      <div class="ib-ico">📲</div>
+      <div class="ib-text"><b>Install CCH Screening</b><div id="installText"></div></div>
+      <button class="btn primary sm" id="installBtn" data-act="install">Install</button>
+      <button class="ibtn" data-act="dismissInstall" aria-label="Dismiss">✕</button>
+    </div>
     <div class="hero">
       <div><h1>🩺 Cancer screenings</h1><div>Start a new screening, or open a previous one to view / edit.</div></div>
       <button class="btn hero-btn big" data-act="new">➕ New screening</button>
@@ -56,9 +63,15 @@
   </section>
 
   <section id="viewProfile" class="hidden">
-    <div class="hero prof"><div><h1>👨‍⚕️ Doctor profile</h1><div>Choose who is screening. Name, department and hospital then auto-fill on every new screening.</div></div></div>
-    <div class="card"><h2 style="margin-bottom:10px">✅ Select doctor</h2><div id="docList" class="doclist"></div></div>
+    <div class="hero prof"><div><h1>👨‍⚕️ Who is screening?</h1><div>Pick your name from the list. It is remembered on this device and auto-fills every new screening.</div></div></div>
     <div class="card">
+      <div class="row-between" style="margin-bottom:10px"><h2 style="margin:0">✅ Select your name</h2><span class="muted" id="docCurrent"></span></div>
+      <div id="docSearchWrap" class="hidden" style="margin-bottom:10px"><input id="docSearch" type="search" placeholder="🔍 Search doctor…" autocomplete="off"></div>
+      <div id="docList" class="doclist"></div>
+      <div class="err" id="docErr"></div>
+      <button class="btn ghost wide hidden" id="addDocToggle" data-act="showAddDoc">➕ My name is not in the list — add new doctor</button>
+    </div>
+    <div class="card hidden" id="docFormCard">
       <h2 id="docFormTitle" style="margin-bottom:12px">➕ Add new doctor</h2>
       <div class="grid">
         <div class="field"><label>👨‍⚕️ Doctor name <span class="req">*</span></label><input id="pfName" placeholder="Dr. Full Name"></div>
@@ -66,7 +79,7 @@
         <div class="field"><label>🏨 Hospital name</label><input id="pfHosp"></div>
         <div class="field"><label>🎓 Designation / Reg. no. (optional)</label><input id="pfDesig"></div>
       </div>
-      <div class="actions"><button class="btn primary" data-act="saveDoctor">💾 Save profile</button> <button class="btn ghost" data-act="clearDoctor">Clear</button></div>
+      <div class="actions"><button class="btn primary" data-act="saveDoctor">💾 Save &amp; select</button> <button class="btn ghost" data-act="cancelDoc">Cancel</button></div>
       <div class="err" id="pfErr"></div>
     </div>
     <button class="btn ghost" data-act="profileBack">⬅️ Back</button>
@@ -107,8 +120,8 @@
 <div id="toast" class="toast hidden"></div>
 <div id="printArea"></div>
 
-<div class="appver">CCH Screening · v7</div>
-<script src="schema.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<div class="appver">CCH Screening · v8<span id="verInstall" class="hidden"> · <a href="#" data-act="install">📲 Install app</a></span></div>
+<script src="schema.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

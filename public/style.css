@@ -79,9 +79,8 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--acc);box-sh
 .docitem.sel{border-color:#16a34a;background:#f0fdf4}
 .docitem .mid small{display:block}
 .docbtns{display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}
-#meBtn{max-width:230px}#meName{display:inline;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;display:inline-block}
+#meBtn{max-width:230px;white-space:nowrap}#meName{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;display:inline-block}
 .head #meBtn span{display:inline-block}
-.head #meBtn .me-doc{display:none}
 /* ---------- form head ---------- */
 .formhead{position:relative;border-radius:18px;padding:16px 18px;margin-bottom:14px;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;
   background:linear-gradient(120deg,var(--acc),color-mix(in srgb,var(--acc) 55%,#0f2f44));box-shadow:var(--shadow);transition:background .3s}
@@ -164,6 +163,17 @@ label{display:block;font-weight:700;font-size:13px;margin:0 0 6px;color:#334155}
 .banner.err{background:#fee2e2;border:1px solid #fca5a5;color:#991b1b}
 .banner ul{margin:4px 0 0 18px;padding:0}
 
+/* ---------- v8 additions ---------- */
+.splash{position:fixed;inset:0;z-index:50;background:linear-gradient(160deg,#0f2f44,#0d9488);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-weight:700}
+.splash img{border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.35);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.06)}}
+.installbar{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:14px;border-radius:16px;background:linear-gradient(120deg,#eff6ff,#f5f3ff);border:1.5px solid #c7d2fe;box-shadow:var(--shadow)}
+.ib-ico{font-size:28px}.ib-text{flex:1;min-width:0;font-size:13px}.ib-text b{font-size:14px;color:var(--navy)}
+.ibtn{border:0;background:#fff;border-radius:10px;min-width:36px;height:36px;font-size:15px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.docitem.pick{cursor:pointer;transition:transform .08s,box-shadow .15s}
+.docitem.pick:hover{box-shadow:0 4px 14px rgba(15,47,68,.12);background:#fff}.docitem.pick:active{transform:scale(.985)}
+.docitem .docbtns{flex-wrap:nowrap}
+.appver a{color:#6366f1;font-weight:700;text-decoration:none}
 /* ---------- v7 additions ---------- */
 .opt.off,.opt:disabled{background:#f1f5f9!important;border-color:#e2e8f0!important;color:#94a3b8!important;cursor:not-allowed;box-shadow:none!important;transform:none!important}
 .fhint{font-size:12px;color:var(--muted);margin-top:5px}.fhint b{color:#0f766e}
@@ -210,7 +220,7 @@ label{display:block;font-weight:700;font-size:13px;margin:0 0 6px;color:#334155}
   .grid{grid-template-columns:1fr}.field.full{grid-column:auto}
   .yrow{grid-template-columns:1fr;gap:8px}.yrow .seg .opt{flex:1}
   .card{padding:16px;border-radius:16px}
-  .brand small{display:none}.head #homeBtn span{display:none}.head #meBtn #meName{display:none}.head #meBtn .me-doc{display:inline-block}.brand{font-size:12px}.docitem{flex-wrap:wrap}.docbtns{width:100%}.docbtns .btn{flex:1}
+  .brand small{display:none}.head #homeBtn span{display:none}.head #meBtn #meName{max-width:96px}.brand{font-size:12px}
   .nav-right .btn.ghost{display:none}.nav-in{gap:8px}
   .nav .btn{padding:13px 16px;font-size:15px}
   .nav-right{flex:1}.nav-right .btn{flex:1}

@@ -210,6 +210,10 @@ function saveDoctor_(b) {
   } finally { lock.releaseLock(); }
 }
 
+/** OPTIONAL speed-up: add a time-driven trigger (Triggers > Add trigger > keepWarm > Time-driven > Every 5 minutes)
+ *  so Google keeps the script awake and the app answers faster. */
+function keepWarm() { ensureSheet_(); }
+
 function doGet() { return out_({ ok: true, service: 'CCH Cancer Screening API' }); }
 
 function doPost(e) {
