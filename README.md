@@ -6,7 +6,7 @@ Browser app (Vercel) → `/api/sheet` (Vercel function) → Google Apps Script �
 1. Open your Google Sheet (the converted "CCH – Cancer Screening Responses", tab **Form Responses 1**).
 2. Extensions → Apps Script. Delete any existing code, paste the contents of `apps-script/Code.gs`.
 3. At the top, set `SECRET` to a long random string (keep a copy). Check `SPREADSHEET_ID` is your sheet's ID.
-4. Select `setup` in the function dropdown → Run → approve permissions. (Writes the 6 extra columns, 119–124.)
+4. Select `setup` in the function dropdown → Run → approve permissions. (Writes the extra columns 119–125 and creates the **Doctors** tab.)
 5. Deploy → New deployment → ⚙ Web app → Execute as **Me**, Who has access **Anyone** → Deploy.
 6. Copy the Web app URL (ends in `/exec`).
 
@@ -19,6 +19,12 @@ Browser app (Vercel) → `/api/sheet` (Vercel function) → Google Apps Script �
    - `ACCESS_CODE`     = (recommended) a code staff type once to open the app
 4. Deploy (or Redeploy after adding variables).
 
+## Doctor profiles
+- Stored in the **Doctors** tab: Doctor Name, Department, Hospital, Designation / Reg. No., Active.
+- In the app tap the 👨‍⚕️ button (top right) to select, add, edit or remove a doctor. The choice is remembered on that device.
+- Every new screening auto-fills doctor name, department and hospital (all still editable).
+- You can also edit the Doctors tab directly in Google Sheets; set Active to "No" to hide someone.
+
 ## Changing the Apps Script later
 Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy (the URL stays the same).
 
@@ -26,4 +32,6 @@ Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy (
 - Every screening is one row. Saving again updates the same row (matched on Screening ID, column 119).
 - Rows added by the old Google Form have no Screening ID, so they do not appear in the app list.
 - Column 124 holds the full record as JSON; that is what re-opens a screening for editing.
-- Don't rename or reorder the first 118 headings.
+- Column 3 is now **MRN No. (OP / IP)** (was "Hospital / OPD Registration Number"); `setup` renames it automatically in an existing sheet.
+- Column 125 **Hospital** stores the hospital name for each screening.
+- Don't reorder the first 118 headings.
