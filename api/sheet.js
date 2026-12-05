@@ -38,6 +38,9 @@ module.exports = async (req, res) => {
     if (json.error === 'Unauthorised') {
       return res.status(502).json({ error: 'The Google script rejected the secret. SCRIPT_SECRET in Vercel must exactly match SECRET in Code.gs, and Code.gs must be re-deployed (Deploy > Manage deployments > Edit > New version).' });
     }
+    if (json.error === 'Unknown action') {
+      return res.status(502).json({ error: 'Your Google script is an OLD version. Paste the latest Code.gs into Apps Script, then Deploy > Manage deployments > Edit > New version.' });
+    }
     return res.status(json.error ? 400 : 200).json(json);
   } catch (e) {
     return res.status(502).json({ error: 'Could not reach Google Sheet service: ' + e.message });

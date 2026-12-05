@@ -71,7 +71,8 @@
         if (f.t === 'yn') cls += o === 'Yes' ? ' bad' : ' good';
         if (f.t === 'tri') cls += o === 'Present' ? ' bad' : (o === 'Absent' ? ' good' : ' neu');
       }
-      return '<button type="button" class="' + cls + '" data-k="' + f.k + '" data-v="' + esc(o) + '"' + (multi ? ' data-multi="1"' : '') + '>' + oico(o) + esc(o) + '</button>';
+      const off = f.disabledOpts && f.disabledOpts.indexOf(o) >= 0;
+      return '<button type="button" class="' + cls + (off ? ' off' : '') + '" data-k="' + f.k + '" data-v="' + esc(o) + '"' + (multi ? ' data-multi="1"' : '') + (off ? ' disabled title="Not available yet"' : '') + '>' + oico(o) + esc(o) + '</button>';
     }).join('') + '</div>';
   }
   const reqMark = f => (f.req || f.reqIf) ? '<span class="req">*</span>' : '';
@@ -87,7 +88,7 @@
       case 'para': return '<div class="field full"><label>' + lab + '</label><textarea data-k="' + f.k + '">' + esc(v) + '</textarea></div>';
       default: {
         const num = f.t === 'number' ? ' inputmode="numeric" min="0" max="120"' : '';
-        return '<div class="field"><label>' + lab + '</label><input type="' + f.t + '"' + num + ' data-k="' + f.k + '" value="' + esc(v) + '"></div>';
+        return '<div class="field"><label>' + lab + '</label><input type="' + f.t + '"' + num + ' data-k="' + f.k + '" value="' + esc(v) + '">' + (f.hint ? '<div class="fhint">' + f.hint(rec) + '</div>' : '') + '</div>';
       }
     }
   }
@@ -106,7 +107,7 @@
 
   // ---------- steps ----------
   function stepHTML() {
-    if (step === 0) return (!meta.id && me ? '<div class="tipbox" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46">👨‍⚕️ Screening as <b>' + esc(me.name) + '</b>' + (me.dept ? ' · ' + esc(me.dept) : '') + (me.hospital ? ' · ' + esc(me.hospital) : '') + ' <button class="btn secondary sm" style="margin-left:8px" data-act="profile">🔄 Change</button></div>' : '') + '<div class="card"><h2>Patient details</h2><div class="muted" style="margin-bottom:12px">Fields marked * are needed to submit.</div>' + fieldsHTML(PATIENT) + '</div>';
+    if (step === 0) return (!meta.id ? finderHTML() : '') + (!meta.id && me ? '<div class="tipbox" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46">👨‍⚕️ Screening as <b>' + esc(me.name) + '</b>' + (me.dept ? ' · ' + esc(me.dept) : '') + (me.hospital ? ' · ' + esc(me.hospital) : '') + ' <button class="btn secondary sm" style="margin-left:8px" data-act="profile">🔄 Change</button></div>' : '') + '<div class="card"><h2>Patient details</h2><div class="muted" style="margin-bottom:12px">Fields marked * are needed to submit.</div>' + fieldsHTML(PATIENT) + '</div>';
     if (step === 1) {
       return '<div class="card"><div class="sec-head"><div><h2>Presenting history</h2><div class="muted">Does the patient report any of the following?</div></div>' +
         '<button class="btn secondary sm" data-act="allNo">❌ Mark unanswered as “No”</button></div>' +
@@ -137,6 +138,7 @@
       }).join('') + '</div>';
       html += '<div class="exam x-' + e.id + (st === 'Abnormal' ? ' abn' : '') + '"><div class="exam-top"><h3>' + esc(e.title) + (hinted ? '<span class="hint">Suggested by history</span>' : '') + '</h3>' + segHtml + '</div>';
       if (st === 'Abnormal') html += '<div class="exam-body">' + fieldsHTML(e.fields) + '</div>';
+      else if (st === 'Normal' && e.fields.some(f => f.always)) html += '<div class="exam-body">' + fieldsHTML(e.fields.filter(f => f.always)) + '</div>';
       html += '</div>';
     });
     return html;
@@ -151,6 +153,31 @@
     html += '</div><div class="card"><h2>Screening outcome and referral</h2>';
     html += suggestHTML() + fieldsHTML(OUTCOME) + '</div>';
     return html;
+  }
+
+  // ---------- find existing patient (repeat visits) ----------
+  function finderHTML() {
+    return '<div class="card finder"><h3>🔎 Find existing patient</h3><div class="muted" style="margin:2px 0 8px">Repeat visit? Search by name, MRN or Temp ID to copy their details.</div>' +
+      '<input id="pfind" type="search" placeholder="Name, MRN or Temp ID…" autocomplete="off"><div id="pfres"></div></div>';
+  }
+  function renderFind(q) {
+    q = (q || '').trim().toLowerCase(); const box = $('pfres'); if (!box) return;
+    if (q.length < 2) { box.innerHTML = ''; return; }
+    const seen = {}, out = [];
+    records.forEach(r => {   // newest first; keep one entry per patient
+      const key = String(r.regNo || r.tempId || (r.name + '|' + r.village)).toLowerCase();
+      if (seen[key] || [r.name, r.regNo, r.tempId, r.village].join(' ').toLowerCase().indexOf(q) < 0) return;
+      seen[key] = 1; out.push(r);
+    });
+    box.innerHTML = out.slice(0, 5).map(r => '<div class="found" data-act="usePatient" data-id="' + esc(r.id) + '"><b>' + esc(r.name) + '</b><small>' +
+      esc([r.age ? r.age + ' y' : '', r.sex, r.village, r.regNo ? 'MRN ' + r.regNo : r.tempId].filter(Boolean).join(' · ')) + '</small></div>').join('') ||
+      '<div class="muted" style="padding:8px 2px">No match — fill in the details below.</div>';
+  }
+  function usePatient(id) {
+    const r = records.find(x => x.id === id); if (!r) return;
+    rec.patientName = r.name; rec.regNo = r.regNo || ''; rec.tempId = r.tempId || undefined; rec.age = r.age || '';
+    rec.sex = (r.sex === 'Male' || r.sex === 'Female') ? r.sex : rec.sex; rec.village = r.village || ''; rec.taluka = r.taluka || '';
+    dirty = true; renderStep(); toast('📋 Details copied for ' + r.name);
   }
 
   // ---------- suggested outcome ----------
@@ -201,7 +228,7 @@
     $('saveBtn').textContent = submitted ? '💾 Save changes' : '💾 Save draft';
     $('saveBtn').className = 'btn ' + (submitted && last ? 'primary' : 'secondary');
     $('formTitle').textContent = rec.patientName ? rec.patientName : 'New screening';
-    $('formSub').textContent = meta.id ? meta.id : 'Not saved yet 💾';
+    $('formSub').textContent = (meta.id ? meta.id : 'Not saved yet 💾') + (rec.tempId ? ' · 🏷️ ' + rec.tempId : '');
     const pill = $('statusPill'); pill.textContent = (meta.status || 'NEW').toUpperCase(); pill.className = 'pill' + (meta.status === 'Submitted' ? '' : ' draft');
     window.scrollTo(0, keepScroll ? y : 0);
   }
@@ -223,13 +250,13 @@
     renderStats();
     const q = $('q').value.trim().toLowerCase(), fs = $('fs').value;
     const rows = records.filter(r => (!fs || r.status === fs) &&
-      (!q || [r.id, r.name, r.village, r.doctor, r.regNo].join(' ').toLowerCase().indexOf(q) >= 0));
+      (!q || [r.id, r.name, r.village, r.doctor, r.regNo, r.tempId].join(' ').toLowerCase().indexOf(q) >= 0));
     if (!rows.length) { $('list').innerHTML = '<div class="empty">' + (records.length ? 'No matching records.' : '<div style="font-size:44px">🩺</div>No screenings yet. Tap “➕ New screening” to start.') + '</div>'; return; }
     $('list').innerHTML = rows.map(r => {
       const oc = /^Urgent/.test(r.outcome || '') ? 'o-red' : (/^Suspicious/.test(r.outcome || '') ? 'o-amber' : (/^No suspicious/.test(r.outcome || '') ? 'o-green' : ''));
       return '<div class="item ' + oc + '" data-act="open" data-id="' + esc(r.id) + '"><div class="av" style="background:' + avColor(r.name) + '">' + esc((r.name || '?').trim().charAt(0).toUpperCase()) + '</div>' +
         '<div class="mid"><span class="nm">' + esc(r.name) + '</span><small>' + esc([r.age ? r.age + ' y' : '', r.sex, r.village].filter(Boolean).join(' · ')) + '</small>' +
-        '<small>' + esc([r.screenDate, r.doctor].filter(Boolean).join(' · ')) + ' · ' + esc(r.id) + '</small></div>' +
+        '<small>' + (r.regNo ? '🆔 MRN ' + esc(r.regNo) : (r.tempId ? '🏷️ ' + esc(r.tempId) : '')) + '</small><small>' + esc([r.screenDate, r.doctor].filter(Boolean).join(' · ')) + ' · ' + esc(r.id) + '</small></div>' +
         '<div class="rt">' + outcomeBadge(r.outcome) + '<span class="badge ' + (r.status === 'Submitted' ? 'green' : 'amber') + '">' + esc(r.status) + '</span></div></div>';
     }).join('');
   }
@@ -244,6 +271,7 @@
     rec = { screenDate: today(), doctor: me ? me.name : '', dept: me ? me.dept || '' : '', hospital: me && me.hospital ? me.hospital : DEFAULT_HOSPITAL };
     meta = { id: '', status: '' }; step = 0; dirty = false; showNA = {};
     clearBanner($('formMsg')); show('viewForm'); renderStep();
+    if (!records.length) api({ action: 'list' }).then(r => { records = r.records || []; }).catch(() => {});
   }
   async function openRecord(id) {
     try {
@@ -263,9 +291,10 @@
     }
     busy = true; ['saveBtn', 'submitBtn'].forEach(i => $(i).disabled = true);
     try {
-      const res = await api({ action: 'save', id: meta.id, status: status, row: toRow(rec), json: rec, by: rec.doctor || '', hospital: rec.hospital || '' });
+      const res = await api({ action: 'save', id: meta.id, status: status, row: toRow(rec), json: rec, by: rec.doctor || '', hospital: rec.hospital || '', tempId: rec.tempId || '' });
       meta = { id: res.id, status: res.status }; dirty = false;
-            clearBanner($('formMsg')); toast('✅ Saved to Google Sheet · ' + res.id);
+      if (res.tempId) rec.tempId = res.tempId;
+            clearBanner($('formMsg')); toast('✅ Saved · ' + res.id + (res.tempId && !String(rec.regNo || '').trim() ? ' · 🏷️ ' + res.tempId : ''));
       return true;
     } catch (e) {
       banner($('formMsg'), 'err', '❌ Could not save: ' + esc(e.message) + '<br>Your entries are still on screen — try again.'); window.scrollTo(0, 0);
@@ -290,13 +319,13 @@
     };
     const lf = list => list.filter(f => isVisible(f, rec)).map(f => [f.label, rec[f.k]]);
     let h = '<h1>' + esc((rec.hospital || 'Chinchpada Christian Hospital').toUpperCase()) + '</h1><div>Cancer Screening &amp; Clinical Assessment — Confidential clinical record</div>';
-    h += rows('Patient', [['Screening ID', meta.id || '(not saved)']].concat(lf(PATIENT)));
+    h += rows('Patient', [['Screening ID', meta.id || '(not saved)'], ['Temp ID', rec.tempId || '']].concat(lf(PATIENT)));
     h += rows('Presenting history', lf(SYMPTOMS).concat(lf([SYMPTOM_EXTRA])));
     h += rows('Past, personal and family history', lf(HISTORY));
     h += rows('General examination', lf(GENERAL));
     EXAMS.forEach(e => {
       const st = rec[e.statusKey]; if (!st || !e.applies(rec)) return;
-      h += rows(e.title, [['Status', st]].concat(st === 'Abnormal' ? lf(e.fields) : []));
+      h += rows(e.title, [['Status', st]].concat(st === 'Abnormal' ? lf(e.fields) : (st === 'Normal' ? lf(e.fields.filter(f => f.always)) : [])));
     });
     h += rows('Outcome and referral', lf(OUTCOME));
     h += '<div class="foot">Printed ' + new Date().toLocaleString() + '. Screening record only; not a confirmed cancer diagnosis.</div>';
@@ -337,7 +366,7 @@
     const d = { name: $('pfName').value.trim(), dept: $('pfDept').value.trim(), hospital: $('pfHosp').value.trim(), desig: $('pfDesig').value.trim() };
     if (!d.name) { $('pfErr').textContent = 'Doctor name is required.'; return; }
     try { await api({ action: 'saveDoctor', key: editKey, doctor: d }); await loadDoctors(); useDoctor(d); }
-    catch (e) { $('pfErr').textContent = '❌ ' + e.message; }
+    catch (e) { $('pfErr').textContent = '❌ ' + e.message; toast('❌ Could not save doctor — see message below'); $('pfErr').scrollIntoView({ block: 'center' }); }
   }
 
   // ---------- events ----------
@@ -359,6 +388,7 @@
     else if (act === 'allNo') { SYMPTOMS.forEach(f => { if (isVisible(f, rec) && !rec[f.k]) rec[f.k] = 'No'; }); dirty = true; renderStep(true); }
     else if (act === 'showna') { showNA[a.dataset.id] = true; renderStep(true); }
     else if (act === 'applySuggest') applySuggestion();
+    else if (act === 'usePatient') usePatient(a.dataset.id);
     else if (act === 'applySites') { rec.sites = Array.from(new Set((rec.sites || []).concat(suggestedSites(rec)))); dirty = true; renderStep(true); }
     else if (act === 'profile') openProfile();
     else if (act === 'profileBack') show(prevView === 'viewProfile' ? 'viewHome' : prevView);
@@ -375,6 +405,7 @@
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'q' || e.target.id === 'fs') return renderList();
+    if (e.target.id === 'pfind') return renderFind(e.target.value);
     const k = e.target.dataset && e.target.dataset.k;
     if (k && !e.target.classList.contains('opt')) { rec[k] = e.target.value; dirty = true; if (k === 'patientName') { $('formTitle').textContent = e.target.value || 'New screening'; $('fhAv').textContent = (e.target.value.trim().charAt(0) || '?').toUpperCase(); } }
   });

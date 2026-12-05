@@ -137,11 +137,12 @@ const HEADERS = [
  "Additional remarks / management plan",
  "Patient informed about findings and next steps?"
 ];
-const META_HEADERS = ['Screening ID', 'Record Status', 'Created At', 'Updated At', 'Last Edited By', 'Record JSON', 'Hospital'];
+const META_HEADERS = ['Screening ID', 'Record Status', 'Created At', 'Updated At', 'Last Edited By', 'Record JSON', 'Hospital', 'Temp ID'];
 const DOCTOR_SHEET = 'Doctors';
 const DOCTOR_HEADERS = ['Doctor Name', 'Department', 'Hospital', 'Designation / Reg. No.', 'Active'];
 const N = HEADERS.length;            // 118 questionnaire columns
 const ID_COL = N + 1;                // 1-based column of Screening ID (119)
+const TEMP_COL = N + META_HEADERS.indexOf('Temp ID') + 1;   // 1-based column of Temp ID (126)
 
 function setup() { ensureSheet_(); ensureDoctors_(); Logger.log('Ready: ' + SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getUrl()); }
 
@@ -245,14 +246,15 @@ function list_() {
   const basic = sh.getRange(2, 1, n, 10).getDisplayValues();                       // name..dept
   const outcome = sh.getRange(2, HEADERS.indexOf('Overall screening outcome') + 1, n, 1).getDisplayValues();
   const meta = sh.getRange(2, ID_COL, n, 5).getValues();                           // id,status,created,updated,by
+  const temp = sh.getRange(2, TEMP_COL, n, 1).getDisplayValues();
   const rec = [];
   for (let i = 0; i < n; i++) {
     if (!meta[i][0]) continue;   // rows not created by the app (e.g. old Google Form rows) have no ID
     rec.push({
       id: String(meta[i][0]), status: String(meta[i][1]),
       created: iso_(meta[i][2]), updated: iso_(meta[i][3]), by: String(meta[i][4] || ''),
-      name: basic[i][1], regNo: basic[i][2], age: basic[i][3], sex: basic[i][4],
-      village: basic[i][5], screenDate: basic[i][7], doctor: basic[i][8], outcome: outcome[i][0]
+      name: basic[i][1], regNo: basic[i][2], tempId: temp[i][0], age: basic[i][3], sex: basic[i][4],
+      village: basic[i][5], taluka: basic[i][6], screenDate: basic[i][7], doctor: basic[i][8], outcome: outcome[i][0]
     });
   }
   rec.sort(function (a, b) { return a.updated < b.updated ? 1 : -1; });
@@ -276,6 +278,17 @@ function nextId_() {
   return 'CCH-CS-' + year + '-' + ('00000' + next).slice(-5);
 }
 
+function nextTemp_(sh) {
+  const p = PropertiesService.getScriptProperties();
+  let max = Number(p.getProperty('CCH_TEMP_COUNTER') || 0);
+  const n = sh.getLastRow() - 1;
+  if (n > 0) sh.getRange(2, TEMP_COL, n, 1).getDisplayValues().forEach(function (v) {
+    const m = /(\d+)$/.exec(String(v[0])); if (m) max = Math.max(max, Number(m[1]));
+  });
+  max++; p.setProperty('CCH_TEMP_COUNTER', String(max));
+  return 'TEMP-' + String(max).padStart(3, '0');
+}
+
 // Stop text such as "=SUM(...)" from being run as a formula in the sheet.
 function safe_(v) {
   if (typeof v === 'string' && /^[=+\-@]/.test(v) && isNaN(Number(v))) return "'" + v;
@@ -292,19 +305,25 @@ function save_(b) {
     const now = new Date();
     let id = String(b.id || '').trim();
     let r = id ? findRow_(sh, id) : -1;
-    let created = now, stamp = now;
+    let created = now, stamp = now, temp = '';
     if (r < 0) id = nextId_();
-    else { created = sh.getRange(r, ID_COL + 2).getValue() || now; stamp = sh.getRange(r, 1).getValue() || now; }
+    else { created = sh.getRange(r, ID_COL + 2).getValue() || now; stamp = sh.getRange(r, 1).getValue() || now; temp = String(sh.getRange(r, TEMP_COL).getDisplayValue() || ''); }
+    // Temp ID (TEMP-001, TEMP-002 …) for patients without an MRN
+    if (!temp) {
+      const given = String(b.tempId || '').trim();
+      if (/^TEMP-\d+$/.test(given)) temp = given;
+      else if (!String(b.row[2] || '').trim()) temp = nextTemp_(sh);
+    }
 
     const data = b.json || {};
-    data.screeningId = id; data.status = status; data.updatedAt = now.toISOString();
+    data.screeningId = id; data.tempId = temp; data.status = status; data.updatedAt = now.toISOString();
     const row = b.row.map(safe_);
     row[0] = stamp;
-    const full = row.concat([id, status, created, now, String(b.by || ''), JSON.stringify(data), String(b.hospital || '')]);
+    const full = row.concat([id, status, created, now, String(b.by || ''), JSON.stringify(data), String(b.hospital || ''), temp]);
 
     if (r < 0) { r = sh.getLastRow() + 1; }
     sh.getRange(r, 1, 1, full.length).setValues([full]);
-    return { ok: true, id: id, status: status, updated: now.toISOString() };
+    return { ok: true, id: id, status: status, updated: now.toISOString(), tempId: temp };
   } finally {
     lock.releaseLock();
   }

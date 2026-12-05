@@ -120,7 +120,7 @@ const HEADERS = [
  "Patient informed about findings and next steps?"
 ];
 
-const META_HEADERS = ['Screening ID', 'Record Status', 'Created At', 'Updated At', 'Last Edited By', 'Record JSON', 'Hospital'];
+const META_HEADERS = ['Screening ID', 'Record Status', 'Created At', 'Updated At', 'Last Edited By', 'Record JSON', 'Hospital', 'Temp ID'];
 
 // Find the column index of a header (n = which occurrence, for repeated headings)
 function col(h, n) {
@@ -146,9 +146,9 @@ const notFemale = r => r.sex === 'Male' || r.sex === 'Other';
 // ---------- Patient ----------
 const PATIENT = [
   F('patientName', 'text', 'Patient Name', 'Patient name', { req: 1 }),
-  F('regNo', 'text', 'MRN No. (OP / IP)', 'MRN no. (OP / IP)'),
+  F('regNo', 'text', 'MRN No. (OP / IP)', 'MRN no. (OP / IP)', { hint: r => r.tempId ? '🏷️ Temp ID: <b>' + String(r.tempId).replace(/[<>&]/g, '') + '</b> — the patient is not registered yet' : 'Optional. If left blank, a Temp ID (TEMP-001, TEMP-002…) is assigned when you save.' }),
   F('age', 'number', 'Age (in completed years)', 'Age (years)', { req: 1 }),
-  F('sex', 'choice', 'Sex', 'Sex', { opts: ['Male', 'Female'], req: 1 }),
+  F('sex', 'choice', 'Sex', 'Sex', { opts: ['Male', 'Female', 'Other'], disabledOpts: ['Other'], req: 1 }),
   F('village', 'text', 'Village / Residence', 'Village / residence', { req: 1 }),
   F('taluka', 'text', 'Taluka', 'Taluka'),
   F('screenDate', 'date', 'Date of Screening', 'Date of screening', { req: 1 }),
@@ -303,6 +303,14 @@ const EXAMS = [
 ];
 EXAMS.forEach(e => e.fields.forEach(f => { if (f.opts === undefined) delete f.opts; }));
 
+// "Other focused examination": choose the site(s) examined + free-text detail (shown for Normal or Abnormal)
+const SITE_OPTS = ['Skin', 'Lymph nodes', 'Abdomen', 'Chest / Lungs', 'Liver / Spleen', 'Bone / Spine', 'Soft tissue / Limb', 'Neurological', 'ENT / Throat', 'Eye', 'Other'];
+(function () {
+  const e = EXAMS.find(x => x.id === 'other'), f0 = e.fields[0];
+  f0.t = 'multi'; f0.opts = SITE_OPTS; f0.label = 'Site / organ examined'; f0.always = true;
+  e.fields.splice(1, 0, { k: 'other_site', t: 'text', label: 'Specify site / details', c: -1, always: true });
+})();
+
 // ---------- Outcome & referral ----------
 const OUTCOMES = [
   'No suspicious findings identified',
@@ -344,9 +352,12 @@ function toRow(r) {
     const st = r[e.statusKey] || '';
     row[e.performedCol] = st === 'Normal' || st === 'Abnormal' ? 'Yes' : (st === 'Not done' ? 'No' : '');
     e.fields.forEach(f => {
-      if (st === 'Normal') { if (f.t === 'tri') row[f.c] = 'Absent'; }
+      if (st === 'Normal') { if (f.t === 'tri') row[f.c] = 'Absent'; else if (f.always) put(f, r[f.k]); }
       else if (st === 'Abnormal' && isVisible(f, r)) put(f, r[f.k]);
     });
+    if (e.id === 'other' && (st === 'Normal' || st === 'Abnormal')) {
+      row[e.fields[0].c] = (r.other_0 || []).concat(String(r.other_site || '').trim() ? [String(r.other_site).trim()] : []).join(', ');
+    }
   });
   return row;
 }
@@ -426,7 +437,7 @@ function suggestOutcome(r) {
       if (e.id === 'pr') u = P('pr', 0);
       if (e.id === 'pv') u = P('pv', 2) || P('pv', 1) || P('pv', 3);
       if (e.id === 'testis') u = P('testis', 0);
-      const txt = e.title + ' abnormal' + (pos.length ? ': ' + pos.join(', ') : '');
+      const txt = e.title + ' abnormal' + (e.id === 'other' && (r.other_0 || []).length ? ' (' + r.other_0.join(', ') + ')' : '') + (pos.length ? ': ' + pos.join(', ') : '');
       (u ? urgent : susp).push(txt);
       addSite(e.site);
     }
@@ -476,6 +487,8 @@ function validate(r, submit) {
   if (!String(r.patientName || '').trim()) errs.push('Patient name is required.');
   if (r.age !== undefined && r.age !== '' && (Number(r.age) < 0 || Number(r.age) > 120)) errs.push('Enter a valid age (0–120).');
   if (submit) {
+    const oe = EXAMS.find(e => e.id === 'other'), ost = r[oe.statusKey];
+    if ((ost === 'Normal' || ost === 'Abnormal') && !((r.other_0 || []).length || String(r.other_site || '').trim())) errs.push('Other focused examination: please specify the site examined.');
     PATIENT.concat(OUTCOME).forEach(f => {
       if ((f.req || (f.reqIf && f.reqIf(r))) && isVisible(f, r)) {
         const v = r[f.k];

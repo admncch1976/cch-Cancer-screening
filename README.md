@@ -4,7 +4,7 @@ Browser app (Vercel) → `/api/sheet` (Vercel function) → Google Apps Script �
 
 ## 1. Google Sheet + Apps Script (about 5 min)
 1. Open your Google Sheet (the converted "CCH – Cancer Screening Responses", tab **Form Responses 1**).
-2. Extensions → Apps Script. Delete any existing code, paste the contents of `apps-script/Code.gs`.
+2. Extensions → Apps Script. Delete any existing code, paste the contents of `apps-script/Code.gs`. **Whenever Code.gs changes, paste it again, then Deploy → Manage deployments → ✏️ Edit → New version.**
 3. At the top, set `SECRET` to a long random string (keep a copy). Check `SPREADSHEET_ID` is your sheet's ID.
 4. Select `setup` in the function dropdown → Run → approve permissions. (Writes the extra columns 119–125 and creates the **Doctors** tab.)
 5. Deploy → New deployment → ⚙ Web app → Execute as **Me**, Who has access **Anyone** → Deploy.
@@ -34,4 +34,5 @@ Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy (
 - Column 124 holds the full record as JSON; that is what re-opens a screening for editing.
 - Column 3 is now **MRN No. (OP / IP)** (was "Hospital / OPD Registration Number"); `setup` renames it automatically in an existing sheet.
 - Column 125 **Hospital** stores the hospital name for each screening.
+- Column 126 **Temp ID** holds TEMP-001, TEMP-002… for patients without an MRN (assigned on first save; kept on repeat visits).
 - Don't reorder the first 118 headings.
