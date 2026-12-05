@@ -65,7 +65,7 @@
     const v = rec[f.k];
     return '<div class="seg">' + f.opts.map(o => {
       const on = multi ? (Array.isArray(v) && v.indexOf(o) >= 0) : v === o;
-      let cls = 'opt' + (multi ? ' chip' : '');
+      let cls = 'opt' + (multi ? ' chip' : '') + (f.k === 'sex' ? (o === 'Male' ? ' male' : ' female') : '');
       if (on) {
         cls += ' on';
         if (f.t === 'yn') cls += o === 'Yes' ? ' bad' : ' good';
@@ -125,8 +125,8 @@
     EXAMS.forEach(e => {
       const st = rec[e.statusKey] || '';
       const applies = e.applies(rec);
-      if (!applies && !showNA[e.id] && !st) {
-        html += '<div class="exam x-' + e.id + '"><div class="na"><b>' + esc(e.title) + '</b> — ' + esc(e.naNote) + '<button data-act="showna" data-id="' + e.id + '">Show anyway</button></div></div>';
+      if (!applies) {
+        html += '<div class="exam locked x-' + e.id + '"><div class="na">🔒 <b>' + esc(e.title) + '</b> — ' + (rec.sex ? esc(e.naNote) : 'Choose the patient’s sex in the Patient step to enable this.') + '</div></div>';
         return;
       }
       const hinted = e.triggers.some(k => rec[k] === 'Yes') && !st;
@@ -149,14 +149,39 @@
       html += '<div class="flags">' + fl.map(g => '<b>' + esc(g.h) + '</b><ul>' + g.v.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>').join('') + '</div>';
     } else html += '<div class="muted" style="margin-bottom:10px">🎉 No positive findings recorded so far.</div>';
     html += '</div><div class="card"><h2>Screening outcome and referral</h2>';
-    const sug = suggestedSites(rec), cur = Array.isArray(rec.sites) ? rec.sites : [];
-    const missing = sug.filter(s => cur.indexOf(s) < 0);
-    const sitesVisible = isVisible(OUTCOME[1], rec);
-    // outcome first, then suggestion, then the rest
-    html += fieldsHTML([OUTCOME[0]]);
-    if (sitesVisible && missing.length) html += '<div class="tipbox">Abnormal examinations suggest: <b>' + missing.map(esc).join(', ') + '</b> <button class="btn secondary sm" data-act="applySites" style="margin-left:8px">➕ Add to suspected sites</button></div>';
-    html += fieldsHTML(OUTCOME.slice(1)) + '</div>';
+    html += suggestHTML() + fieldsHTML(OUTCOME) + '</div>';
     return html;
+  }
+
+  // ---------- suggested outcome ----------
+  const LVL = { urgent: ['🚨', 'Urgent'], suspicious: ['⚠️', 'Suspicious'], incomplete: ['⏳', 'Incomplete'], clear: ['✅', 'No findings'] };
+  function suggestHTML() {
+    const s = suggestOutcome(rec), cur = levelOf(rec.outcome);
+    let cmp = '';
+    if (cur === s.level) cmp = '<div class="sg-cmp ok">✔ Matches your selected outcome</div>';
+    else if (cur && OUTCOME_LEVELS[cur] < OUTCOME_LEVELS[s.level] && (s.level === 'urgent' || s.level === 'suspicious'))
+      cmp = '<div class="sg-cmp warn">⚠️ Your selected outcome is lower than the recorded findings suggest — please review.</div>';
+    else if (cur) cmp = '<div class="sg-cmp">You chose a different outcome — clinical judgement prevails.</div>';
+    const meta = [];
+    if (s.priority) meta.push('⏱️ Priority: <b>' + s.priority + '</b>');
+    if (s.sites.length) meta.push('📍 Sites: <b>' + s.sites.map(esc).join(', ') + '</b>');
+    if (s.dests.length) meta.push('🏥 Refer to: <b>' + s.dests.map(esc).join(', ') + '</b>');
+    return '<div class="suggest lvl-' + s.level + '"><div class="sg-head">🧭 Suggested outcome <span class="sg-tag">Suggestion only</span></div>' +
+      '<div class="sg-main">' + LVL[s.level][0] + ' ' + esc(s.outcome) + '</div>' +
+      '<ul class="sg-why">' + s.reasons.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+      (s.notes.length ? '<div class="sg-notes">' + s.notes.map(n => '<div>ℹ️ ' + esc(n) + '</div>').join('') + '</div>' : '') +
+      (meta.length ? '<div class="sg-meta">' + meta.join(' &nbsp;·&nbsp; ') + '</div>' : '') +
+      cmp + '<div class="sg-actions"><button class="btn primary sm" data-act="applySuggest">✅ Use this suggestion</button></div>' +
+      '<div class="sg-foot">Based only on the answers entered. It supports, and does not replace, clinical judgement.</div></div>';
+  }
+  function applySuggestion() {
+    const s = suggestOutcome(rec);
+    rec.outcome = s.outcome;
+    if (s.sites.length) rec.sites = Array.from(new Set((rec.sites || []).concat(s.sites)));
+    if (s.referral) rec.refReq = s.referral;
+    if (s.priority) rec.refPriority = s.priority;
+    if (s.dests.length) rec.refDest = Array.from(new Set((rec.refDest || []).concat(s.dests)));
+    dirty = true; renderStep(true); toast('✅ Suggestion applied — review and edit if needed');
   }
 
   // ---------- render ----------
@@ -270,7 +295,7 @@
     h += rows('Past, personal and family history', lf(HISTORY));
     h += rows('General examination', lf(GENERAL));
     EXAMS.forEach(e => {
-      const st = rec[e.statusKey]; if (!st) return;
+      const st = rec[e.statusKey]; if (!st || !e.applies(rec)) return;
       h += rows(e.title, [['Status', st]].concat(st === 'Abnormal' ? lf(e.fields) : []));
     });
     h += rows('Outcome and referral', lf(OUTCOME));
@@ -333,6 +358,7 @@
     else if (act === 'print') printRecord();
     else if (act === 'allNo') { SYMPTOMS.forEach(f => { if (isVisible(f, rec) && !rec[f.k]) rec[f.k] = 'No'; }); dirty = true; renderStep(true); }
     else if (act === 'showna') { showNA[a.dataset.id] = true; renderStep(true); }
+    else if (act === 'applySuggest') applySuggestion();
     else if (act === 'applySites') { rec.sites = Array.from(new Set((rec.sites || []).concat(suggestedSites(rec)))); dirty = true; renderStep(true); }
     else if (act === 'profile') openProfile();
     else if (act === 'profileBack') show(prevView === 'viewProfile' ? 'viewHome' : prevView);

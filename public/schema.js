@@ -139,15 +139,16 @@ function F(k, t, h, label, x) {
   return Object.assign({ k: k, t: t, label: label, c: col(h, x.n) }, x);
 }
 
-const notMale = r => r.sex !== 'Male';
-const notFemale = r => r.sex !== 'Female';
+// Sex-specific items are enabled only once a sex is chosen ('Other' kept only for old records)
+const notMale = r => r.sex === 'Female' || r.sex === 'Other';
+const notFemale = r => r.sex === 'Male' || r.sex === 'Other';
 
 // ---------- Patient ----------
 const PATIENT = [
   F('patientName', 'text', 'Patient Name', 'Patient name', { req: 1 }),
   F('regNo', 'text', 'MRN No. (OP / IP)', 'MRN no. (OP / IP)'),
   F('age', 'number', 'Age (in completed years)', 'Age (years)', { req: 1 }),
-  F('sex', 'choice', 'Sex', 'Sex', { opts: ['Male', 'Female', 'Other'], req: 1 }),
+  F('sex', 'choice', 'Sex', 'Sex', { opts: ['Male', 'Female'], req: 1 }),
   F('village', 'text', 'Village / Residence', 'Village / residence', { req: 1 }),
   F('taluka', 'text', 'Taluka', 'Taluka'),
   F('screenDate', 'date', 'Date of Screening', 'Date of screening', { req: 1 }),
@@ -270,7 +271,7 @@ const EXAMS = [
     ]
   }),
   exam('pv', 'Per vaginal examination', 'Was a per vaginal examination performed?', {
-    applies: notMale, naNote: 'Not usually applicable for a male patient.',
+    applies: notMale, naNote: 'Enabled for female patients.',
     triggers: ['s_discharge'], site: 'Gynaecological',
     fields: [
       ['tri', 'Abnormal vaginal lesion', 'Abnormal vaginal lesion'], ['tri', 'Abnormal cervical lesion', 'Abnormal cervical lesion'],
@@ -281,7 +282,7 @@ const EXAMS = [
     ]
   }),
   exam('testis', 'Testicular examination', 'Was a testicular examination performed?', {
-    applies: notFemale, naNote: 'Not applicable for a female patient.',
+    applies: notFemale, naNote: 'Enabled for male patients.',
     triggers: [], site: 'Testicular',
     fields: [
       ['tri', 'Testicular lump', 'Lump'], ['tri', 'Testicular swelling', 'Swelling'],
@@ -339,6 +340,7 @@ function toRow(r) {
   const put = (f, v) => { if (f.c < 0) return; row[f.c] = Array.isArray(v) ? v.join(', ') : (v === undefined || v === null ? '' : v); };
   PATIENT.concat(SYMPTOMS, [SYMPTOM_EXTRA], HISTORY, GENERAL, OUTCOME).forEach(f => { if (isVisible(f, r)) put(f, r[f.k]); });
   EXAMS.forEach(e => {
+    if (!e.applies(r)) return;
     const st = r[e.statusKey] || '';
     row[e.performedCol] = st === 'Normal' || st === 'Abnormal' ? 'Yes' : (st === 'Not done' ? 'No' : '');
     e.fields.forEach(f => {
@@ -357,7 +359,7 @@ function flags(r) {
   const gn = GENERAL.filter(f => f.t === 'tri' && r[f.k] === 'Present').map(f => f.label);
   if (gn.length) out.push({ h: 'General examination', v: gn });
   EXAMS.forEach(e => {
-    if (r[e.statusKey] !== 'Abnormal') return;
+    if (!e.applies(r) || r[e.statusKey] !== 'Abnormal') return;
     const pos = examFieldsVisible(e, r).filter(f => f.t === 'tri' && r[f.k] === 'Present').map(f => f.label);
     out.push({ h: e.title + ' – abnormal', v: pos.length ? pos : ['(no specific item marked Present)'] });
   });
@@ -365,7 +367,108 @@ function flags(r) {
 }
 
 function suggestedSites(r) {
-  return EXAMS.filter(e => r[e.statusKey] === 'Abnormal' && e.site).map(e => e.site);
+  return EXAMS.filter(e => e.applies(r) && r[e.statusKey] === 'Abnormal' && e.site).map(e => e.site);
+}
+
+
+// ---------- Suggested outcome (decision support only – the doctor decides) ----------
+const OUTCOME_LEVELS = { clear: 0, incomplete: 1, suspicious: 2, urgent: 3 };
+const LEVEL_OUTCOME = { clear: OUTCOMES[0], suspicious: OUTCOMES[1], urgent: OUTCOMES[2], incomplete: OUTCOMES[3] };
+const levelOf = o => { for (const k in LEVEL_OUTCOME) if (LEVEL_OUTCOME[k] === o) return k; return null; };
+
+const SYMPTOM_SITE = {
+  s_oralUlcer: 'Oral cavity', s_breathing: 'Lung / Respiratory system', s_eyes: 'Gastrointestinal tract', s_urineYellow: 'Gastrointestinal tract',
+  s_bone: 'Bone / Soft tissue', s_dysphagia: 'Gastrointestinal tract', s_breastLump: 'Breast', s_bowel: 'Gastrointestinal tract',
+  s_bloodStool: 'Gastrointestinal tract', s_haematemesis: 'Gastrointestinal tract', s_melena: 'Gastrointestinal tract',
+  s_bladder: 'Genitourinary system', s_hematuria: 'Genitourinary system', s_discharge: 'Gynaecological'
+};
+const SITE_DEST = {
+  'Oral cavity': ['Dental / Oral Surgery', 'ENT'], 'Breast': ['General Surgery'], 'Thyroid': ['ENT', 'General Surgery'],
+  'Gastrointestinal tract': ['General Surgery', 'Medicine'], 'Gynaecological': ['Gynaecology'], 'Testicular': ['Urology'],
+  'Genitourinary system': ['Urology'], 'Lung / Respiratory system': ['Medicine'], 'Bone / Soft tissue': ['Oncology']
+};
+
+function suggestOutcome(r) {
+  const urgent = [], susp = [], notes = [], sites = [];
+  const yes = k => r[k] === 'Yes';
+  const pres = k => r[k] === 'Present';
+  const lab = k => { const f = [].concat(SYMPTOMS, GENERAL, ...EXAMS.map(e => e.fields)).find(x => x.k === k); return f ? f.label : k; };
+  const addSite = s => { if (s && sites.indexOf(s) < 0) sites.push(s); };
+
+  // --- symptoms ---
+  const symYes = SYMPTOMS.filter(f => isVisible(f, r) && yes(f.k)).map(f => f.k);
+  const symAnswered = SYMPTOMS.filter(f => isVisible(f, r) && r[f.k]).length;
+  const symTotal = SYMPTOMS.filter(f => isVisible(f, r)).length;
+  if (yes('s_haematemesis') || yes('s_melena')) urgent.push('Upper GI bleeding symptoms (haematemesis / melena)');
+  if (yes('s_weight') && ['s_dysphagia', 's_bloodStool', 's_bowel', 's_hematuria', 's_bone', 's_breathing', 's_eyes'].some(yes))
+    urgent.push('Unexplained weight loss together with another alarm symptom');
+  if (symYes.length >= 4) urgent.push(symYes.length + ' alarm symptoms reported together');
+  if (symYes.length) susp.push('Symptoms reported: ' + symYes.map(lab).join(', '));
+  symYes.forEach(k => addSite(SYMPTOM_SITE[k]));
+
+  // --- general examination ---
+  if (pres('g_scf')) urgent.push('Left supraclavicular lymph node present (Virchow’s node)');
+  ['g_lymph', 'g_pallor', 'g_icterus'].filter(pres).forEach(k => susp.push('General examination: ' + lab(k).toLowerCase()));
+
+  // --- systemic examinations ---
+  const P = (id, i) => pres(id + '_' + i);
+  let examsDone = 0;
+  EXAMS.forEach(e => {
+    if (!e.applies(r)) return;
+    const st = r[e.statusKey];
+    if (st === 'Normal' || st === 'Abnormal') examsDone++;
+    if (st === 'Abnormal') {
+      const pos = examFieldsVisible(e, r).filter(f => f.t === 'tri' && r[f.k] === 'Present').map(f => f.label);
+      let u = false;
+      if (e.id === 'oral') u = P('oral', 1) || P('oral', 3) || P('oral', 4);
+      if (e.id === 'breast') u = P('breast', 1) || (P('breast', 0) && (P('breast', 3) || P('breast', 4)));
+      if (e.id === 'thyroid') u = P('thyroid', 0) && P('thyroid', 1);
+      if (e.id === 'pr') u = P('pr', 0);
+      if (e.id === 'pv') u = P('pv', 2) || P('pv', 1) || P('pv', 3);
+      if (e.id === 'testis') u = P('testis', 0);
+      const txt = e.title + ' abnormal' + (pos.length ? ': ' + pos.join(', ') : '');
+      (u ? urgent : susp).push(txt);
+      addSite(e.site);
+    }
+  });
+
+  // --- history modifiers ---
+  const findings = urgent.length || susp.length;
+  if (yes('prevCancer') && findings) urgent.push('Previous malignancy with new findings (possible recurrence)');
+  const risks = [];
+  if (r.smoking && r.smoking !== 'Never') risks.push('smoking');
+  if (r.tobacco && r.tobacco !== 'Never') risks.push('tobacco use');
+  if (r.alcohol && r.alcohol !== 'Never') risks.push('alcohol');
+  if (yes('familyCancer')) risks.push('family history of cancer');
+  if (risks.length) notes.push('Risk factors noted: ' + risks.join(', '));
+
+  // --- completeness ---
+  const incomplete = [];
+  EXAMS.forEach(e => {
+    if (!e.applies(r) || !e.triggers.some(yes)) return;
+    const st = r[e.statusKey];
+    if (st !== 'Normal' && st !== 'Abnormal') incomplete.push(e.title + ' not recorded although the history suggests it');
+  });
+  if (symAnswered < symTotal) incomplete.push((symTotal - symAnswered) + ' symptom question(s) unanswered');
+  if (!examsDone) incomplete.push('No clinical examination recorded');
+
+  let level;
+  if (urgent.length) level = 'urgent';
+  else if (susp.length) level = 'suspicious';
+  else if (incomplete.length) level = 'incomplete';
+  else level = 'clear';
+
+  const reasons = level === 'urgent' ? urgent.concat(susp) : (level === 'suspicious' ? susp : (level === 'incomplete' ? incomplete : ['No symptoms, abnormal findings or red flags recorded']));
+  if ((level === 'urgent' || level === 'suspicious') && incomplete.length) notes.push('Also pending: ' + incomplete.join('; '));
+  const sug = (level === 'urgent' || level === 'suspicious') ? sites : [];
+  let dests = [];
+  sug.forEach(s => (SITE_DEST[s] || []).forEach(d => { if (dests.indexOf(d) < 0) dests.push(d); }));
+  if (level === 'urgent' && dests.indexOf('Oncology') < 0) dests.push('Oncology');
+  return {
+    level: level, outcome: LEVEL_OUTCOME[level], reasons: reasons, notes: notes, sites: sug, dests: level === 'clear' || level === 'incomplete' ? [] : dests,
+    priority: level === 'urgent' ? 'Urgent' : (level === 'suspicious' ? 'Expedited' : ''),
+    referral: level === 'urgent' || level === 'suspicious' ? 'Yes' : (level === 'clear' ? 'No' : '')
+  };
 }
 
 function validate(r, submit) {
@@ -383,4 +486,4 @@ function validate(r, submit) {
   return errs;
 }
 
-if (typeof module !== 'undefined') module.exports = { HEADERS, toRow, flags, validate, EXAMS, PATIENT, SYMPTOMS, HISTORY, GENERAL, OUTCOME };
+if (typeof module !== 'undefined') module.exports = { suggestOutcome, HEADERS, toRow, flags, validate, EXAMS, PATIENT, SYMPTOMS, HISTORY, GENERAL, OUTCOME };

@@ -81,6 +81,7 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--acc);box-sh
 .docbtns{display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}
 #meBtn{max-width:230px}#meName{display:inline;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;display:inline-block}
 .head #meBtn span{display:inline-block}
+.head #meBtn .me-doc{display:none}
 /* ---------- form head ---------- */
 .formhead{position:relative;border-radius:18px;padding:16px 18px;margin-bottom:14px;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;
   background:linear-gradient(120deg,var(--acc),color-mix(in srgb,var(--acc) 55%,#0f2f44));box-shadow:var(--shadow);transition:background .3s}
@@ -138,6 +139,11 @@ label{display:block;font-weight:700;font-size:13px;margin:0 0 6px;color:#334155}
 .opt.on.good{background:#16a34a;border-color:#16a34a;box-shadow:0 3px 9px rgba(22,163,74,.3)}
 .opt.on.neu{background:#64748b;border-color:#64748b;box-shadow:none}
 .chip{border-radius:22px}
+.opt.male{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8}
+.opt.female{border-color:#f9a8d4;background:#fdf2f8;color:#be185d}
+.opt.on.male{background:#2563eb;border-color:#2563eb;color:#fff;box-shadow:0 3px 9px rgba(37,99,235,.4)}
+.opt.on.female{background:#ec4899;border-color:#ec4899;color:#fff;box-shadow:0 3px 9px rgba(236,72,153,.4)}
+.exam.locked{background:#f8fafc;border-left-color:#cbd5e1;box-shadow:none;opacity:.8}
 
 /* exams */
 .exam{border-radius:16px;padding:14px;margin-bottom:12px;background:#fff;border:1.5px solid var(--line);border-left:6px solid var(--ec,#94a3b8);box-shadow:var(--shadow)}
@@ -158,6 +164,18 @@ label{display:block;font-weight:700;font-size:13px;margin:0 0 6px;color:#334155}
 .banner.err{background:#fee2e2;border:1px solid #fca5a5;color:#991b1b}
 .banner ul{margin:4px 0 0 18px;padding:0}
 
+/* ---------- suggested outcome ---------- */
+.suggest{border-radius:16px;padding:14px 16px;margin-bottom:16px;border:1.5px solid var(--sc);background:var(--sb);border-left-width:7px}
+.suggest.lvl-urgent{--sc:#ef4444;--sb:#fff1f2}.suggest.lvl-suspicious{--sc:#f59e0b;--sb:#fffbeb}
+.suggest.lvl-incomplete{--sc:#64748b;--sb:#f1f5f9}.suggest.lvl-clear{--sc:#22c55e;--sb:#f0fdf4}
+.sg-head{font-size:12px;font-weight:800;letter-spacing:.4px;color:#475569;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sg-tag{background:#fff;border:1px solid #cbd5e1;border-radius:20px;padding:2px 9px;font-size:10px;color:#64748b}
+.sg-main{font-size:17px;font-weight:800;color:#0f172a;margin:6px 0}
+.sg-why{margin:4px 0 8px 18px;padding:0;font-size:13.5px}.sg-why li{margin-bottom:2px}
+.sg-notes{font-size:12.5px;color:#475569;margin-bottom:6px}
+.sg-meta{font-size:13px;background:rgba(255,255,255,.7);border-radius:10px;padding:8px 10px;margin-bottom:8px;line-height:1.7}
+.sg-cmp{font-size:13px;font-weight:700;margin:6px 0;color:#475569}.sg-cmp.ok{color:#15803d}.sg-cmp.warn{color:#b91c1c;background:#fee2e2;border-radius:10px;padding:8px 10px}
+.sg-actions{margin-top:8px}.sg-foot{font-size:11px;color:#64748b;margin-top:8px}
 /* ---------- bottom nav ---------- */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:12;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-top:1px solid var(--line);
   padding:10px 14px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(15,47,68,.08)}
@@ -184,7 +202,7 @@ label{display:block;font-weight:700;font-size:13px;margin:0 0 6px;color:#334155}
   .grid{grid-template-columns:1fr}.field.full{grid-column:auto}
   .yrow{grid-template-columns:1fr;gap:8px}.yrow .seg .opt{flex:1}
   .card{padding:16px;border-radius:16px}
-  .brand small{display:none}.head #homeBtn span{display:none}#meName{max-width:90px}.brand{font-size:12px}.docitem{flex-wrap:wrap}.docbtns{width:100%}.docbtns .btn{flex:1}
+  .brand small{display:none}.head #homeBtn span{display:none}.head #meBtn #meName{display:none}.head #meBtn .me-doc{display:inline-block}.brand{font-size:12px}.docitem{flex-wrap:wrap}.docbtns{width:100%}.docbtns .btn{flex:1}
   .nav-right .btn.ghost{display:none}.nav-in{gap:8px}
   .nav .btn{padding:13px 16px;font-size:15px}
   .nav-right{flex:1}.nav-right .btn{flex:1}

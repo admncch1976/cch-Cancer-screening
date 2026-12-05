@@ -35,6 +35,9 @@ module.exports = async (req, res) => {
     try { json = JSON.parse(text); } catch (e) {
       return res.status(502).json({ error: 'Google Sheet service returned an unexpected reply. Check the Apps Script deployment ("Anyone" access, latest version).' });
     }
+    if (json.error === 'Unauthorised') {
+      return res.status(502).json({ error: 'The Google script rejected the secret. SCRIPT_SECRET in Vercel must exactly match SECRET in Code.gs, and Code.gs must be re-deployed (Deploy > Manage deployments > Edit > New version).' });
+    }
     return res.status(json.error ? 400 : 200).json(json);
   } catch (e) {
     return res.status(502).json({ error: 'Could not reach Google Sheet service: ' + e.message });
