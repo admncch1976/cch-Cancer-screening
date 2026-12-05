@@ -1,0 +1,14 @@
+{
+  "name": "CCH Cancer Screening",
+  "short_name": "CCH Screening",
+  "description": "Chinchpada Christian Hospital – Cancer Screening & Clinical Assessment",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#0f2f44",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
